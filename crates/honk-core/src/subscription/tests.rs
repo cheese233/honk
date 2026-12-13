@@ -801,3 +801,67 @@ async fn c19_invalid_http_encoding_preserves_saved_body() {
     let error = error.downcast_ref::<DetailedConfigError>().unwrap();
     assert_eq!(error.diagnostic.as_ref(), &diagnostics[0]);
 }
+
+#[tokio::test]
+async fn local_file_subscription_reads_and_persists_like_a_fetch() {
+    let temp = tempfile::tempdir().unwrap();
+    let body_path = temp.path().join("local.sub");
+    let body = "socks5://127.0.0.1:1080#local";
+    std::fs::write(&body_path, body).unwrap();
+    let store = SubscriptionStore::in_dir(temp.path());
+    let sub = Subscription {
+        name: "local".into(),
+        url: url::Url::from_file_path(&body_path).unwrap().to_string(),
+        ..Subscription::default()
+    };
+
+    let nodes = SubscriptionManager::new()
+        .unwrap()
+        .fetch_and_store(&sub, Some(&store))
+        .await
+        .unwrap();
+    assert_eq!(nodes.len(), 1);
+    assert_eq!(nodes[0].name, "local");
+    assert_eq!(store.body(&sub).as_deref(), Some(body));
+}
+
+#[tokio::test]
+async fn local_file_subscription_resolves_relative_to_the_configured_base() {
+    let temp = tempfile::tempdir().unwrap();
+    let relative = temp.path().join("relative");
+    std::fs::create_dir(&relative).unwrap();
+    std::fs::write(
+        relative.join("local.sub"),
+        "socks5://127.0.0.1:1080#relative",
+    )
+    .unwrap();
+    let sub = Subscription {
+        name: "local".into(),
+        url: "file://relative/local.sub".into(),
+        ..Subscription::default()
+    };
+
+    let manager = SubscriptionManager::with_base_dir(Some(temp.path().to_path_buf())).unwrap();
+    let nodes = manager.fetch(&sub).await.unwrap();
+    assert_eq!(nodes.len(), 1);
+    assert_eq!(nodes[0].name, "relative");
+}
+
+#[tokio::test]
+async fn local_file_subscription_refuses_a_body_past_the_cap() {
+    let temp = tempfile::tempdir().unwrap();
+    let body_path = temp.path().join("large.sub");
+    std::fs::write(&body_path, vec![b'a'; MAX_SUBSCRIPTION_BYTES + 1]).unwrap();
+    let sub = Subscription {
+        name: "local".into(),
+        url: url::Url::from_file_path(&body_path).unwrap().to_string(),
+        ..Subscription::default()
+    };
+
+    let error = SubscriptionManager::new()
+        .unwrap()
+        .fetch(&sub)
+        .await
+        .unwrap_err();
+    assert!(error.to_string().contains("exceeds"), "{error}");
+}

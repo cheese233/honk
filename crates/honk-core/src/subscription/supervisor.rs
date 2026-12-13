@@ -917,16 +917,25 @@ impl SubscriptionSupervisor {
         store: Option<SubscriptionStore>,
         static_diagnostics: Vec<honk_config::diagnostic::DetailedDiagnostic>,
     ) -> anyhow::Result<Self> {
+        Self::prepare_with_base_dir(config, store, static_diagnostics, None).await
+    }
+
+    pub(crate) async fn prepare_with_base_dir(
+        config: &mut Config,
+        store: Option<SubscriptionStore>,
+        static_diagnostics: Vec<honk_config::diagnostic::DetailedDiagnostic>,
+        base_dir: Option<std::path::PathBuf>,
+    ) -> anyhow::Result<Self> {
         let authorizations = SubscriptionAuthorizations::new(&config.subscriptions)?;
         let initial = authorizations.committed(&config.subscriptions);
         #[cfg(feature = "native-api")]
         let manager = if config.experimental.native_api.enabled {
-            SubscriptionManager::new_owned().await?
+            SubscriptionManager::new_owned_with_base_dir(base_dir).await?
         } else {
-            SubscriptionManager::new()?
+            SubscriptionManager::with_base_dir(base_dir)?
         };
         #[cfg(not(feature = "native-api"))]
-        let manager = SubscriptionManager::new()?;
+        let manager = SubscriptionManager::with_base_dir(base_dir)?;
         let mut state = SupervisorState::new(Arc::new(manager), store);
         state.reconcile(initial);
         let startup_diagnostics = state.prepare_startup(config, static_diagnostics).await;

@@ -70,7 +70,12 @@ impl SupervisorState {
         let (direct, routed): (VecDeque<_>, VecDeque<_>) = std::mem::take(&mut self.pending)
             .into_iter()
             .partition(|id| {
-                super::super::route::direct(&self.providers[id].authorized.subscription)
+                let sub = &self.providers[id].authorized.subscription;
+                super::super::route::direct(sub)
+                    || matches!(
+                        honk_config::subscription::subscription_location(&sub.url),
+                        Ok(honk_config::subscription::SubscriptionLocation::Local(_))
+                    )
             });
         self.pending = direct;
         requires_network.retain(|id| !routed.contains(id));

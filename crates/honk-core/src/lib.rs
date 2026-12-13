@@ -1104,10 +1104,16 @@ pub async fn run(cli: Cli) -> anyhow::Result<()> {
     // A valid stored body makes network refresh non-blocking for startup.
     // Missing subscriptions still get the bounded first-fetch grace period;
     // every fetch continues in the background after the control plane starts.
-    let mut subscription_supervisor = subscription::SubscriptionSupervisor::prepare(
+    let subscription_base_dir = cli
+        .config
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .map(|parent| std::fs::canonicalize(parent).unwrap_or_else(|_| parent.to_path_buf()));
+    let mut subscription_supervisor = subscription::SubscriptionSupervisor::prepare_with_base_dir(
         &mut config,
         claimed.subscriptions,
         diagnostics,
+        subscription_base_dir,
     )
     .await?;
     let startup_diagnostics = subscription_supervisor.take_startup_diagnostics();
