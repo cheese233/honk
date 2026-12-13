@@ -173,10 +173,7 @@ mod tests {
                 "file://relative/path/to/mysub.sub",
                 "relative/path/to/mysub.sub",
             ),
-            (
-                "file://relative/my%20sub.sub",
-                "relative/my sub.sub",
-            ),
+            ("file://relative/my%20sub.sub", "relative/my sub.sub"),
         ] {
             assert_eq!(
                 subscription_location(url),

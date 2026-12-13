@@ -536,9 +536,7 @@ impl SubscriptionManager {
     }
 
     #[cfg(feature = "native-api")]
-    async fn new_owned_with_base_dir(
-        base_dir: Option<std::path::PathBuf>,
-    ) -> anyhow::Result<Self> {
+    async fn new_owned_with_base_dir(base_dir: Option<std::path::PathBuf>) -> anyhow::Result<Self> {
         let network = network::SubscriptionNetwork::new()?;
         network.ready().await?;
         Ok(Self {
